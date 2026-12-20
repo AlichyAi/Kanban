@@ -132,7 +132,7 @@ function editCard(colId,k){
   $m('#xc').onclick=close;tint();showL();
   if(isNew)setTimeout(()=>$m('#ct').focus(),50);
   $m('#cs').onclick=()=>{d.t=$m('#ct').value.trim()||'Без названия';d.d=$m('#cd').value.trim();d.l=ls;d.due=due;d.p=p;d.c=cc;if(!d.n)d.n=++S.n;if(isNew)d.at=Date.now();const nc=$m('#csel').value,f=find(d.id);
-   if(!f||f.c.id!==nc){if(f)f.c.cards.splice(f.i,1);b.cols.find(c=>c.id===nc).cards.push(d)}
+   if(!f||f.c.id!==nc){if(f)f.c.cards.splice(f.i,1);b.cols.find(c=>c.id===nc).cards.unshift(d)}
    close();render()};
   const x=$m('#cx');if(x){const hh=x.innerHTML;x.onclick=()=>{if(x.dataset.s){const f=find(d.id);f.c.cards.splice(f.i,1);close();render()}else{x.dataset.s=1;x.textContent='Удалить?';x.classList.add('armed');setTimeout(()=>{if(x.isConnected){delete x.dataset.s;x.innerHTML=hh;x.classList.remove('armed')}},3000)}}}
  })}
