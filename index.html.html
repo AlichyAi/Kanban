@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Канбан-доска</title>
+<meta name="claude:search" content="Личная канбан-доска, похожая на Trello: колонки и карточки с метками, сроками и цветными приоритетами, поиск по словам сразу по всем доскам, перетаскивание карточек долгим нажатием, импорт и экспорт CSV. Данные хранятся в браузере телефона.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Канбан">
+<style>
+:root{--bg:#eef1f4;--col:#e0e6ec;--sf:#fff;--tx:#14202b;--mu:#66727f;--bd:#cfd7df;--ac:#0f766e;--p1:#3f9d5a;--p2:#d9a21b;--p3:#d64545;--mk:#fde68a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1418;--col:#172027;--sf:#1f2a33;--tx:#e8eef3;--mu:#8d9aa6;--bd:#2e3b46;--ac:#5eead4;--mk:#5b4b12;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1418;--col:#172027;--sf:#1f2a33;--tx:#e8eef3;--mu:#8d9aa6;--bd:#2e3b46;--ac:#5eead4;--mk:#5b4b12;color-scheme:dark}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:16px/1.35 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+select,input,textarea,button{font:inherit;color:inherit;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;box-sizing:border-box}
+button{cursor:pointer}
+header{display:flex;gap:8px;padding:10px 12px;align-items:center}
+#bsel{max-width:36%}#q{flex:1;min-width:0}
+#board{flex:1;min-height:0;display:flex;gap:10px;overflow-x:auto;padding:4px 12px 12px;align-items:flex-start;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.col{flex:0 0 80vw;max-width:320px;background:var(--col);border-radius:16px;padding:8px;display:flex;flex-direction:column;max-height:100%;scroll-snap-align:start;box-sizing:border-box}
+.ch{display:flex;align-items:center;gap:8px;padding:2px 4px 8px}.ch b{flex:1}
+.n{color:var(--mu);font-size:14px}
+.ch button{padding:2px 8px;border:0;background:none}
+.cards{overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:24px}
+.card{background:var(--sf);border:1px solid var(--bd);border-left:5px solid var(--bd);border-radius:10px;padding:9px 10px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.p1{border-left-color:var(--p1)}.p2{border-left-color:var(--p2)}.p3{border-left-color:var(--p3)}
+.d{color:var(--mu);font-size:14px;margin-top:2px}
+.card .d{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.tg span{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--col);color:var(--mu)}
+.tg .due{background:none;border:1px solid var(--bd)}.tg .late{color:var(--p3);border-color:var(--p3)}
+.add{border:0;background:none;color:var(--mu);text-align:left;margin-top:6px}
+.src{opacity:.3}
+.ghost{position:fixed;z-index:50;pointer-events:none;box-shadow:0 8px 24px #0005;transform:rotate(2deg);margin:0}
+.ph{height:46px;border:2px dashed var(--ac);border-radius:10px;flex:none}
+.newcol{flex:0 0 55vw;max-width:200px;border:2px dashed var(--bd);background:none;color:var(--mu);border-radius:16px;padding:14px}
+mark{background:var(--mk);color:inherit;border-radius:3px}
+#res{flex:1;overflow-y:auto;padding:4px 12px 12px;flex-direction:column;gap:8px;display:flex}
+.rs{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:9px 10px}
+.rs small{color:var(--mu);display:block}
+.ov{position:fixed;inset:0;background:#0007;z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.md{background:var(--bg);width:100%;max-width:480px;max-height:92%;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
+.md h3{margin:0}.md>button{width:100%}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.pr button{padding:8px 4px;font-size:14px}.pr .sel{outline:2px solid var(--ac)}
+.pri{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight:600}
+.hide{display:none!important}
+textarea{resize:vertical}
+</style></head><body>
+<header><select id="bsel"></select><button id="addb" aria-label="Новая доска">＋</button><input id="q" type="search" placeholder="Поиск по словам" enterkeyhint="search"><button id="menu" aria-label="Меню">⋯</button></header>
+<main id="board"></main><div id="res" class="hide"></div>
+<script>
+const $=s=>document.querySelector(s);
+const K='kanban-v1',uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const PN=['Нет','Низкий','Средний','Высокий'];
+const mkCols=()=>['К выполнению','В работе','Готово'].map(n=>({id:uid(),name:n,cards:[]}));
+function init(){const b={id:uid(),name:'Мои задачи',cols:mkCols()};b.cols[0].cards.push({id:uid(),t:'Удерживай карточку и перетащи её в другую колонку',d:'Нажми на карточку, чтобы изменить её.',l:['пример'],due:'',p:1});return{boards:[b],cur:b.id}}
+function load(){try{const r=localStorage.getItem(K);if(r){const o=JSON.parse(r);if(o&&o.boards&&o.boards.length)return o}}catch(e){}return init()}
+function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+let S=load();
+const curB=()=>S.boards.find(b=>b.id===S.cur)||S.boards[0];
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmt=d=>d.split('-').reverse().slice(0,2).join('.');
+function find(k){for(const b of S.boards)for(const c of b.cols){const i=c.cards.findIndex(x=>x.id===k);if(i>-1)return{b,c,i,card:c.cards[i]}}}
+function hl(t,q){const w=q.split(/\s+/).filter(Boolean).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');if(!w)return esc(t);return String(t).split(new RegExp('('+w+')','gi')).map((s,i)=>i%2?'<mark>'+esc(s)+'</mark>':esc(s)).join('')}
+function card(k,td){const tg=k.l.map(x=>'<span>'+esc(x)+'</span>').join('')+(k.due?'<span class="due'+(k.due<td?' late':'')+'">'+fmt(k.due)+'</span>':'');return '<div class="card p'+k.p+'" data-k="'+k.id+'"><div>'+esc(k.t)+'</div>'+(k.d?'<div class="d">'+esc(k.d.split('\n')[0])+'</div>':'')+(tg?'<div class="tg">'+tg+'</div>':'')+'</div>'}
+function render(){
+ const b=curB();S.cur=b.id;const td=today();
+ $('#bsel').innerHTML=S.boards.map(x=>'<option value="'+x.id+'"'+(x.id===b.id?' selected':'')+'>'+esc(x.name)+'</option>').join('');
+ $('#board').innerHTML=b.cols.map(c=>'<section class="col" data-c="'+c.id+'"><div class="ch"><b>'+esc(c.name)+'</b><span class="n">'+c.cards.length+'</span><button data-a="ce" data-c="'+c.id+'">⋯</button></div><div class="cards">'+c.cards.map(k=>card(k,td)).join('')+'</div><button class="add" data-a="ca" data-c="'+c.id+'">＋ Карточка</button></section>').join('')+'<button class="newcol" data-a="cn">＋ Колонка</button>';
+ save();
+}
+function modal(h,mount){const o=document.createElement('div');o.className='ov';o.innerHTML='<div class="md">'+h+'</div>';o.addEventListener('pointerdown',e=>{if(e.target===o)o.remove()});document.body.appendChild(o);if(mount)mount(o.firstChild,()=>o.remove());return o}
+function ask(title,val,cb){modal('<h3>'+esc(title)+'</h3><input id="av" value="'+esc(val)+'"><button class="pri" id="ao">Готово</button>',(m,close)=>{const i=m.querySelector('#av');setTimeout(()=>i.focus(),50);const go=()=>{const v=i.value.trim();if(v){close();cb(v)}};m.querySelector('#ao').onclick=go;i.onkeydown=e=>{if(e.key==='Enter')go()}})}
+function arm(btn,fn,txt){btn.onclick=()=>{if(btn.dataset.s){fn()}else{btn.dataset.s=1;btn.textContent='Нажми ещё раз: '+txt;setTimeout(()=>{if(btn.isConnected){delete btn.dataset.s;btn.textContent=txt}},3000)}}}
+function editCard(colId,k){
+ const b=curB(),isNew=!k,d=k||{id:uid(),t:'',d:'',l:[],due:'',p:0};let p=d.p;
+ modal('<h3>'+(isNew?'Новая карточка':'Карточка')+'</h3><input id="ct" placeholder="Название" value="'+esc(d.t)+'"><textarea id="cd" rows="4" placeholder="Описание">'+esc(d.d)+'</textarea><input id="cl" placeholder="Метки через запятую" value="'+esc(d.l.join(', '))+'"><div class="row"><input id="cu" type="date" value="'+d.due+'"><select id="cc">'+b.cols.map(c=>'<option value="'+c.id+'"'+(c.id===colId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></div><div class="row pr">'+PN.map((n,i)=>'<button data-p="'+i+'"'+(i===p?' class="sel"':'')+'>'+(i?'<span style="color:var(--p'+i+')">●</span> ':'')+n+'</button>').join('')+'</div><div class="row"><button class="pri" id="cs">Сохранить</button>'+(isNew?'':'<button id="cx">Удалить</button>')+'</div>',(m,close)=>{
+  const pb=[...m.querySelectorAll('[data-p]')];pb.forEach(x=>x.onclick=()=>{p=+x.dataset.p;pb.forEach(y=>y.classList.toggle('sel',y===x))});
+  if(isNew)setTimeout(()=>m.querySelector('#ct').focus(),50);
+  m.querySelector('#cs').onclick=()=>{d.t=m.querySelector('#ct').value.trim()||'Без названия';d.d=m.querySelector('#cd').value.trim();d.l=m.querySelector('#cl').value.split(',').map(s=>s.trim()).filter(Boolean);d.due=m.querySelector('#cu').value;d.p=p;const nc=m.querySelector('#cc').value,f=find(d.id);
+   if(!f||f.c.id!==nc){if(f)f.c.cards.splice(f.i,1);b.cols.find(c=>c.id===nc).cards.push(d)}
+   close();render()};
+  const x=m.querySelector('#cx');if(x)arm(x,()=>{const f=find(d.id);f.c.cards.splice(f.i,1);close();render()},'Удалить');
+ })}
+function openCard(k){const f=find(k);if(!f)return;if(f.b.id!==S.cur){S.cur=f.b.id;render()}editCard(f.c.id,f.card)}
+function colMenu(c){modal('<h3>'+esc(c.name)+'</h3><button id="r">Переименовать</button><div class="row"><button id="l">← Влево</button><button id="rt">Вправо →</button></div><button id="d">Удалить колонку</button>',(m,close)=>{
+ const b=curB(),i=b.cols.indexOf(c);
+ m.querySelector('#r').onclick=()=>{close();ask('Название колонки',c.name,v=>{c.name=v;render()})};
+ const mv=n=>{const j=i+n;if(j<0||j>=b.cols.length)return;b.cols.splice(i,1);b.cols.splice(j,0,c);close();render()};
+ m.querySelector('#l').onclick=()=>mv(-1);m.querySelector('#rt').onclick=()=>mv(1);
+ arm(m.querySelector('#d'),()=>{b.cols.splice(i,1);close();render()},'Удалить колонку')})}
+$('#board').addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;const b=curB(),id=a.dataset.c;
+ if(a.dataset.a==='ca')editCard(id,null);
+ else if(a.dataset.a==='cn')ask('Новая колонка','',v=>{b.cols.push({id:uid(),name:v,cards:[]});render()});
+ else if(a.dataset.a==='ce')colMenu(b.cols.find(x=>x.id===id))});
+$('#bsel').onchange=e=>{S.cur=e.target.value;render()};
+$('#addb').onclick=()=>ask('Новая доска','',v=>{const b={id:uid(),name:v,cols:mkCols()};S.boards.push(b);S.cur=b.id;render()});
+/* поиск */
+$('#q').addEventListener('input',()=>{const q=$('#q').value.trim();$('#res').classList.toggle('hide',!q);$('#board').classList.toggle('hide',!!q);if(!q)return;
+ const ws=q.toLowerCase().split(/\s+/);let h='',n=0;
+ for(const b of S.boards)for(const c of b.cols)for(const k of c.cards){if(n>=60)break;const hay=(k.t+'\n'+k.d+'\n'+k.l.join(' ')).toLowerCase();if(!ws.every(w=>hay.includes(w)))continue;n++;
+  h+='<div class="rs" data-k="'+k.id+'"><small>'+esc(b.name)+' › '+esc(c.name)+'</small><div>'+hl(k.t,q)+'</div>'+(k.d?'<div class="d">'+hl(k.d.slice(0,140),q)+'</div>':'')+(k.l.length?'<div class="tg">'+k.l.map(x=>'<span>'+hl(x,q)+'</span>').join('')+'</div>':'')+'</div>'}
+ $('#res').innerHTML=h||'<p style="color:var(--mu);padding:8px">Ничего не найдено. Поиск идёт по названиям, описаниям и меткам всех досок.</p>'});
+$('#res').onclick=e=>{const r=e.target.closest('.rs');if(!r)return;const k=r.dataset.k;$('#q').value='';$('#q').dispatchEvent(new Event('input'));openCard(k)};
+/* перетаскивание */
+let D=null,P=null;
+function startDrag(){const c=P.c,r=c.getBoundingClientRect(),g=c.cloneNode(true);g.classList.add('ghost');g.style.width=r.width+'px';g.style.left=r.left+'px';g.style.top=r.top+'px';document.body.appendChild(g);c.classList.add('src');
+ D={k:c.dataset.k,g,dx:P.x-r.left,dy:P.y-r.top,ph:document.createElement('div'),tgt:null,before:null,x:P.x};D.ph.className='ph';
+ if(navigator.vibrate)navigator.vibrate(10);
+ D.timer=setInterval(()=>{const b=$('#board');if(D.x<50)b.scrollLeft-=14;else if(D.x>innerWidth-50)b.scrollLeft+=14},30)}
+function moveDrag(e){D.x=e.clientX;D.g.style.left=(e.clientX-D.dx)+'px';D.g.style.top=(e.clientY-D.dy)+'px';
+ const el=document.elementFromPoint(e.clientX,e.clientY),col=el&&el.closest('.col');
+ if(!col){D.tgt=null;D.ph.remove();return}
+ const cs=col.querySelector('.cards');let before=null;
+ for(const k of cs.querySelectorAll('.card:not(.src)')){const r=k.getBoundingClientRect();if(e.clientY<r.top+r.height/2){before=k;break}}
+ cs.insertBefore(D.ph,before);D.tgt=col.dataset.c;D.before=before?before.dataset.k:null}
+function cleanup(){clearInterval(D.timer);D.g.remove();D.ph.remove();document.querySelectorAll('.src').forEach(x=>x.classList.remove('src'));D=null}
+function endDrag(){const d=D,tgt=d.tgt,before=d.before;cleanup();
+ if(tgt){const f=find(d.k),col=curB().cols.find(c=>c.id===tgt);f.c.cards.splice(f.i,1);const i=before?col.cards.findIndex(x=>x.id===before):-1;if(i<0)col.cards.push(f.card);else col.cards.splice(i,0,f.card)}
+ render()}
+$('#board').addEventListener('pointerdown',e=>{const c=e.target.closest('.card');if(!c||e.button>0)return;P={c,x:e.clientX,y:e.clientY,touch:e.pointerType!=='mouse',t:0};if(P.touch)P.t=setTimeout(startDrag,280)});
+document.addEventListener('pointermove',e=>{if(D){moveDrag(e);return}if(!P)return;
+ if(Math.hypot(e.clientX-P.x,e.clientY-P.y)>8){if(P.touch){clearTimeout(P.t);P=null}else{startDrag();moveDrag(e)}}});
+document.addEventListener('pointerup',()=>{if(P)clearTimeout(P.t);if(D)endDrag();else if(P)openCard(P.c.dataset.k);P=null});
+document.addEventListener('pointercancel',()=>{if(P)clearTimeout(P.t);if(D)cleanup();P=null});
+document.addEventListener('touchmove',e=>{if(D)e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.card'))e.preventDefault()});
+/* CSV */
+function toCSV(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';const r=[['board','column','title','description','labels','due','priority']];for(const b of S.boards)for(const c of b.cols)for(const k of c.cards)r.push([b.name,c.name,k.t,k.d,k.l.join('; '),k.due,k.p]);return r.map(x=>x.map(q).join(',')).join('\n')}
+function parseCSV(t){const fl=t.split('\n')[0],dl=(fl.match(/;/g)||[]).length>(fl.match(/,/g)||[]).length?';':',';const rows=[];let r=[],f='',q=false;
+ for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===dl){r.push(f);f=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(f);f='';rows.push(r);r=[]}else f+=ch}
+ if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(v=>v.trim()))}
+const normDate=v=>{v=(v||'').trim();let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];m=v.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})/);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''};
+const normP=v=>{v=(v||'').trim().toLowerCase();if(/^[0-3]$/.test(v))return +v;if(/^(high|выс)/.test(v))return 3;if(/^(med|сред)/.test(v))return 2;if(/^(low|низ)/.test(v))return 1;return 0};
+function importCSV(text){const rows=parseCSV(text);if(!rows.length)return 0;const h=rows[0].map(x=>x.trim().toLowerCase()),ix=(...n)=>h.findIndex(x=>n.includes(x));
+ let T=ix('title','name','task','название','задача','имя'),data=rows;if(T<0)T=0;else data=rows.slice(1);
+ const D_=ix('description','desc','notes','note','описание','заметки'),C=ix('column','status','колонка','статус'),L=ix('labels','label','tags','метки','теги'),U=ix('due','date','deadline','срок','дата'),P_=ix('priority','приоритет'),B=ix('board','доска');let n=0;
+ for(const r of data){const ti=(r[T]||'').trim();if(!ti)continue;
+  let b=curB();if(B>-1&&(r[B]||'').trim()){const nm=r[B].trim();b=S.boards.find(x=>x.name.toLowerCase()===nm.toLowerCase());if(!b){b={id:uid(),name:nm,cols:[]};S.boards.push(b)}}
+  let c=b.cols[0];const cn=C>-1?(r[C]||'').trim():'';if(cn){c=b.cols.find(x=>x.name.toLowerCase()===cn.toLowerCase());if(!c){c={id:uid(),name:cn,cards:[]};b.cols.push(c)}}
+  if(!c){c={id:uid(),name:'К выполнению',cards:[]};b.cols.push(c)}
+  c.cards.push({id:uid(),t:ti,d:D_>-1?(r[D_]||'').trim():'',l:L>-1?(r[L]||'').split(/[;,]/).map(s=>s.trim()).filter(Boolean):[],due:U>-1?normDate(r[U]):'',p:P_>-1?normP(r[P_]):0});n++}
+ return n}
+function exportDlg(){modal('<h3>Экспорт</h3><div class="row"><button id="e1">CSV (все доски)</button><button id="e2">Резервная копия</button></div><textarea id="et" rows="8" readonly placeholder="Выбери формат: текст скопируется в буфер обмена"></textarea><div id="es" style="color:var(--mu)"></div>',m=>{
+ const go=t=>{const a=m.querySelector('#et'),s=m.querySelector('#es');a.value=t;a.select();try{navigator.clipboard.writeText(t).then(()=>s.textContent='Скопировано в буфер обмена',()=>s.textContent='Не удалось скопировать автоматически. Выдели текст выше и скопируй вручную.')}catch(e){s.textContent='Не удалось скопировать автоматически. Выдели текст выше и скопируй вручную.'}};
+ m.querySelector('#e1').onclick=()=>go(toCSV());m.querySelector('#e2').onclick=()=>go(JSON.stringify(S))})}
+function importDlg(){modal('<h3>Импорт</h3><p style="margin:0;color:var(--mu)">Вставь CSV (например, из прежнего приложения) или резервную копию. CSV добавится в текущую доску, резервная копия заменит все данные.</p><textarea id="it" rows="7" placeholder="Вставь текст сюда"></textarea><input id="if" type="file" accept=".csv,.txt,.json,text/csv"><button class="pri" id="io">Импортировать</button><div id="is" style="color:var(--mu)"></div>',(m,close)=>{
+ m.querySelector('#if').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{m.querySelector('#it').value=r.result};r.readAsText(f)};
+ m.querySelector('#io').onclick=()=>{const t=m.querySelector('#it').value.trim(),s=m.querySelector('#is');if(!t){s.textContent='Сначала вставь текст или выбери файл.';return}
+  try{if(t[0]==='{'){const o=JSON.parse(t);if(!o.boards||!o.boards.length)throw 0;S=o;S.cur=S.boards[0].id}else if(!importCSV(t))throw 0;close();render()}catch(e){s.textContent='Не получилось распознать данные.'}}})}
+$('#menu').onclick=()=>modal('<h3>Меню</h3><button id="rn">Переименовать доску</button><button id="ex">Экспорт и резервная копия</button><button id="im">Импорт CSV или резервной копии</button>'+(S.boards.length>1?'<button id="db">Удалить доску</button>':''),(m,close)=>{
+ m.querySelector('#rn').onclick=()=>{close();ask('Название доски',curB().name,v=>{curB().name=v;render()})};
+ m.querySelector('#ex').onclick=()=>{close();exportDlg()};m.querySelector('#im').onclick=()=>{close();importDlg()};
+ const d=m.querySelector('#db');if(d)arm(d,()=>{S.boards=S.boards.filter(b=>b.id!==S.cur);S.cur=S.boards[0].id;close();render()},'Удалить доску')});
+render();
+</script></body></html>
